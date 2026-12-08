@@ -1,0 +1,23 @@
+syntax = "proto3";
+package ringkv;
+
+message Empty {}
+message Key { string key = 1; }
+message Record {
+  string key = 1;
+  string value_json = 2;
+  int64 timestamp = 3;
+  string origin = 4;
+  bool deleted = 5;
+}
+message RecordReply {
+  bool found = 1;
+  Record record = 2;
+}
+
+service Replication {
+  rpc Ping(Empty) returns (Empty);
+  rpc Get(Key) returns (RecordReply);
+  rpc Apply(Record) returns (RecordReply);
+  rpc Scan(Empty) returns (stream Record);
+}

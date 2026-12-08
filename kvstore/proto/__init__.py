@@ -1,0 +1,1 @@
+"""Generated Protocol Buffer bindings and replication schema."""
