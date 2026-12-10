@@ -99,6 +99,7 @@ def create_app(
             "node_id": cluster.node_id if cluster else node_id,
             "mode": "cluster" if node else "standalone",
             "peers": dict(node.alive) if node else {},
+            "reachable": dict(node.reachable) if node else {},
             "records": len(await asyncio.to_thread(app.state.store.records)),
         }
 
