@@ -40,6 +40,7 @@ class LocalCluster:
                 self.start(index, wait=False)
             for index in range(self.count):
                 self.wait_ready(index)
+            self.wait_connected()
         except BaseException:
             self.__exit__(None, None, None)
             raise
@@ -80,6 +81,21 @@ class LocalCluster:
                     pass
                 time.sleep(0.05)
         raise TimeoutError(f"Node {index + 1} never became ready")
+
+    def wait_connected(self):
+        deadline = time.monotonic() + 30
+        with httpx.Client(timeout=0.5, trust_env=False) as client:
+            while time.monotonic() < deadline:
+                try:
+                    if all(
+                        all(client.get(url + "/health").json()["reachable"].values())
+                        for url in self.live_urls
+                    ):
+                        return
+                except httpx.HTTPError:
+                    pass
+                time.sleep(0.05)
+        raise TimeoutError("Nodes never established gRPC connectivity to all peers")
 
     def kill(self, index: int):
         process = self.processes[index]
