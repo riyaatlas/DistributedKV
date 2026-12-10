@@ -65,15 +65,20 @@ async def run_demo(requests: int = 300, concurrency: int = 8) -> dict:
             async def verify(url, key, value):
                 async with semaphore:
                     response = await client.get(f"{url}/kv/{key}")
-                    return response.status_code == 200 and response.json()["value"] == value
+                    if response.status_code == 200 and response.json()["value"] == value:
+                        return None
+                    return f"{url}/kv/{key}: HTTP {response.status_code}, body={response.text[:200]}"
 
             checks = await asyncio.gather(*(
                 verify(url, key, value)
                 for url in cluster.live_urls for key, value in acknowledged.items()
             ))
-            lost = len(checks) - sum(checks)
-            if lost:
-                raise AssertionError(f"{lost} acknowledged-write checks failed")
+            failures = [check for check in checks if check is not None]
+            lost = len(failures)
+            if failures:
+                raise AssertionError(
+                    f"{lost} acknowledged-write checks failed; examples: {'; '.join(failures[:3])}"
+                )
             await asyncio.to_thread(cluster.start, 0)
 
         async with grpc.aio.insecure_channel(cluster.peers["node1"]) as channel:
