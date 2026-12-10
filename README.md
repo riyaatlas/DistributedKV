@@ -62,9 +62,11 @@ Requires **Python 3.12 or newer**. Run commands from the repository root. The ex
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -r requirements.txt
 python -m kvstore --data-dir data/local --port 8000
 ```
+
+The requirements file installs the project in editable mode, including runtime dependencies, tests, linting, and protobuf generation tools. Dependency versions are maintained in `pyproject.toml`.
 
 If PowerShell activation is restricted, use `.\.venv\Scripts\python.exe` instead of `python`; activation is optional. On Linux or macOS, create the environment with `python3 -m venv .venv` and activate it with `source .venv/bin/activate`.
 
@@ -99,6 +101,25 @@ Successful operations return the key, value, timestamp, origin node, and deletio
 Keys are limited to 1,024 characters. Values are limited to 1 MiB of encoded JSON. An unavailable quorum returns HTTP `503`; a detected newer winning version can cause a write to return HTTP `409`. A failed write may have partially applied.
 
 ## Run Three Nodes
+
+### Docker Compose
+
+With Docker and the Compose plugin installed, start three durable nodes from the repository root:
+
+```powershell
+docker compose up --build -d
+```
+
+The HTTP APIs are available on `127.0.0.1:8001`, `127.0.0.1:8002`, and `127.0.0.1:8003`. For example:
+
+```powershell
+Invoke-RestMethod -Method Put -Uri 'http://127.0.0.1:8001/kv/user:42' -ContentType 'application/json' -Body '{"value":"Riya"}'
+Invoke-RestMethod -Uri 'http://127.0.0.1:8002/kv/user:42'
+```
+
+Use `docker compose stop node1` to stop one node, `docker compose start node1` to restart it, and `docker compose down` to stop the cluster. Each node has a separate named volume that persists across restarts and `down`; `docker compose down --volumes` deletes the stored data.
+
+### Local Processes
 
 Open three terminals, activate the environment in each, and set the same peer map in **every terminal**:
 
@@ -136,6 +157,8 @@ python -m ruff check kvstore tests tools
 
 Tests cover storage and snapshots, HTTP behavior, hash-ring movement, quorum behavior, stale-replica repair, replacement replication, and process failures. The crash test kills a writer between WAL append and sync, then checks earlier acknowledged writes. The multi-process test kills a node during concurrent writes and checks surviving reads and the restarted node's local records.
 
+The GitHub Actions workflow runs lint and tests on Python 3.13/Linux for pushes and pull requests after it is added to the repository. The Windows snapshot test has also shown an intermittent file-access failure during concurrent snapshot replacement.
+
 ## Benchmarks and Failure Demo
 
 Each `--local` benchmark launches three temporary durable subprocess nodes and cleans them up afterward. These are single-host experiments, not measurements across separate machines.
@@ -169,6 +192,7 @@ The failure demo kills one node during writes, checks acknowledged writes throug
 | [kvstore/proto/replication.proto](kvstore/proto/replication.proto) | Inter-node protocol definition |
 | [tests](tests) | Unit, integration, and crash tests |
 | [tools](tools) | Local process launcher, benchmark, and failure demo |
+| [DESIGN.md](DESIGN.md) | Architecture decisions, trade-offs, and limitations |
 
 ## Trade-Offs and Limitations
 
@@ -178,4 +202,4 @@ The failure demo kills one node during writes, checks acknowledged writes throug
 - **Storage:** all records remain in memory. Tombstones and extra replacement copies are not garbage-collected.
 - **Durability:** WAL sync protects acknowledged local writes against process crashes, subject to filesystem and hardware guarantees. Power-loss behavior has not been certified; directory syncing is skipped on Windows.
 - **Security:** no authentication or TLS. Run only on trusted local networks.
-- **Deployment:** Docker Compose, automated CI, a dedicated design document, and published benchmark results remain planned work.
+- **Deployment:** Published benchmark results remain planned work.
