@@ -178,7 +178,28 @@ The benchmark uses a 50:50 read/write mix and reports successful-operation throu
 
 The failure demo kills one node during writes, checks acknowledged writes through survivors, restarts the killed node, and verifies its local replicas. Review both lost-write checks and restarted-node verification in the generated report. Passing a finite demo is not a universal zero-data-loss guarantee.
 
-**No throughput or latency numbers are published yet.** Record the hardware, workload, concurrency, error counts, and deployment conditions alongside any future results.
+### Results
+
+Single runs on one laptop: Intel Core Ultra 7 268V (8 logical CPUs), Windows 11, Python 3.13.14, grpcio 1.86.0. Three durable nodes ran as local processes, so network latency is not included.
+
+**Benchmark:** 1,000 requests, concurrency 16, 50:50 reads and writes, 128-byte values.
+
+| Operations | Throughput | p50 | p99 | Errors |
+| --- | --- | --- | --- | --- |
+| All | 125.8 ops/s | 103.3 ms | 397.0 ms | 0 |
+| Reads | | 95.4 ms | 395.3 ms | 0 |
+| Writes | | 111.6 ms | 397.0 ms | 0 |
+
+**Failure demo:** 300 writes, concurrency 8; one node was killed after 100 acknowledged writes.
+
+| Result | Value |
+| --- | --- |
+| Acknowledged writes (before / after kill) | 300 (100 / 200) |
+| Failed acknowledged-write reads on surviving nodes | 0 of 600 |
+| Records verified on the restarted node | 300 of 300 |
+| Write p50 / p99 | 61.7 ms / 265.5 ms |
+
+Before acknowledging a write, the coordinating node waits for responses from all three replicas, and each replica syncs the write to disk. Results vary with hardware, storage, and load.
 
 ## Project Layout
 
@@ -202,4 +223,4 @@ The failure demo kills one node during writes, checks acknowledged writes throug
 - **Storage:** all records remain in memory. Tombstones and extra replacement copies are not garbage-collected.
 - **Durability:** WAL sync protects acknowledged local writes against process crashes, subject to filesystem and hardware guarantees. Power-loss behavior has not been certified; directory syncing is skipped on Windows.
 - **Security:** no authentication or TLS. Run only on trusted local networks.
-- **Deployment:** Published benchmark results remain planned work.
+- **Benchmarks:** published results are single runs on one machine, not measurements across separate hosts.
