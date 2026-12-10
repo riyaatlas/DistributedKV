@@ -13,6 +13,12 @@ from kvstore.storage import Record, Store
 
 logger = logging.getLogger(__name__)
 
+# gRPC's default reconnect backoff grows to 120s, leaving a restarted peer unreachable.
+CHANNEL_OPTIONS = [
+    ("grpc.initial_reconnect_backoff_ms", 100),
+    ("grpc.max_reconnect_backoff_ms", 1000),
+]
+
 
 class Unavailable(Exception):
     pass
@@ -85,6 +91,7 @@ class Node:
     def __post_init__(self):
         self.ring = HashRing(self.config.peers, self.config.virtual_nodes)
         self.alive = dict.fromkeys(self.config.peers, True)
+        self.reachable = {peer: peer == self.config.node_id for peer in self.config.peers}
         self._misses = dict.fromkeys(self.config.peers, 0)
         self._channels: dict[str, grpc.aio.Channel] = {}
         self._stubs: dict[str, services.ReplicationStub] = {}
@@ -104,7 +111,7 @@ class Node:
 
     def _stub(self, node_id: str) -> services.ReplicationStub:
         if node_id not in self._stubs:
-            channel = grpc.aio.insecure_channel(self.config.peers[node_id])
+            channel = grpc.aio.insecure_channel(self.config.peers[node_id], options=CHANNEL_OPTIONS)
             self._channels[node_id] = channel
             self._stubs[node_id] = services.ReplicationStub(channel)
         return self._stubs[node_id]
@@ -161,10 +168,12 @@ class Node:
             try:
                 await self._stub(peer).Ping(messages.Empty(), timeout=self.config.rpc_timeout)
             except grpc.RpcError:
+                self.reachable[peer] = False
                 self._misses[peer] += 1
                 if self._misses[peer] >= self.config.failure_threshold:
                     self.alive[peer] = False
             else:
+                self.reachable[peer] = True
                 self._misses[peer] = 0
                 self.alive[peer] = True
 
